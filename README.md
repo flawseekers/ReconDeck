@@ -122,8 +122,8 @@ Conventions:
 
 - Paths name a resource in the plural, then one item of it, then what belongs to it. Names
   in JSON and query parameters are `snake_case`.
-- Every endpoint except login and logout needs the session cookie from login and returns
-  401 without it.
+- Every endpoint except setup, login and logout needs the session cookie from login or an
+  API key, and returns 401 without one.
 - Lists return their entries as `items`. Their searches take `q` and `tz`, the timezone of
   the dates in `q` (e.g. `Asia/Jakarta`, default UTC).
 - `limit` is the number of entries per page: 100 (default), 500 or 1000.
@@ -132,6 +132,13 @@ Conventions:
   parameters, 422 for values that cannot be saved, 404 and 405 for unknown paths and methods, and 500 for database errors.
 
 ### Authentication
+
+Scripts can use the API key from Profile Settings instead of logging in. It has the same
+access as its user, and stays valid until it is regenerated, also when the password changes:
+
+```sh
+curl -H "Authorization: Bearer $API_KEY" http://localhost:8080/api/targets
+```
 
 `POST /api/auth/login` takes `{"username": "...", "password": "..."}`, sets the session
 cookie and returns the `username`.

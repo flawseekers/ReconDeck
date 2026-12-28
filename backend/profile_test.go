@@ -52,6 +52,41 @@ func TestProfile(t *testing.T) {
 		t.Errorf("API keys %q, then %q, now %q", first, second, apiKey("GET"))
 	}
 
+	// The API key works without a session, but only the current one, and a wrong key is
+	// refused even with a session.
+	for _, tt := range []struct {
+		authorization string
+		cookies       []*http.Cookie
+		want          int
+	}{
+		{"Bearer " + second, nil, 200},
+		{"bearer " + second, nil, 200},
+		{"Bearer " + first, nil, 401},
+		{"Bearer " + first, session, 401},
+		{"Bearer ", nil, 401}, // the other user has no key
+		{"Bearer", nil, 401},
+		{"Bearer \xff", nil, 401},
+		{second, nil, 401},
+		{"Basic " + second, nil, 401},
+		{"Basic x", session, 200}, // e.g. for a reverse proxy
+	} {
+		for _, path := range []string{"/api/auth/me", "/api/auth/api-key", "/api/targets", "/api/urls"} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Authorization", tt.authorization)
+			for _, cookie := range tt.cookies {
+				r.AddCookie(cookie)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tt.want {
+				t.Errorf("%s with Authorization %q = %d %s; want %d", path, tt.authorization, w.Code, w.Body, tt.want)
+			}
+			if path == "/api/auth/me" && w.Code == 200 && !strings.Contains(w.Body.String(), `"admin"`) {
+				t.Errorf("Authorization %q belongs to %s; want admin", tt.authorization, w.Body)
+			}
+		}
+	}
+
 	for body, want := range map[string]int{
 		`{`: 400,
 		`{"current_password":"wrong","new_password":"second long password"}`: 422,

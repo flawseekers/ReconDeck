@@ -38,11 +38,12 @@ const (
 )
 
 var (
-	errNotLoggedIn  = errors.New("not logged in")
-	usernamePattern = regexp.MustCompile(`^[a-z0-9._@-]{1,64}$`)
+	errNotLoggedIn   = errors.New("not logged in")
+	errInvalidAPIKey = errors.New("invalid API key")
+	usernamePattern  = regexp.MustCompile(`^[a-z0-9._@-]{1,64}$`)
 )
 
-// auth checks logins and sessions against the users table. A session is a signed
+// auth checks logins, sessions and API keys against the users table. A session is a signed
 // cookie rather than a stored row, so it survives restarts without a table.
 type auth struct {
 	db        *pgxpool.Pool
@@ -80,7 +81,7 @@ func loadSessionKey(path string) ([]byte, error) {
 	return key, err
 }
 
-// requireLogin lets only logged-in requests through to next.
+// requireLogin lets only requests with a session or an API key through to next.
 func (a *auth) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := a.authenticate(w, r); ok {
@@ -89,19 +90,39 @@ func (a *auth) requireLogin(next http.Handler) http.Handler {
 	})
 }
 
-// authenticate returns the logged-in username. If there is none, it responds
-// with an error itself.
+// authenticate returns the username that the API key or session belongs to. If there is
+// none, it responds with an error itself.
 func (a *auth) authenticate(w http.ResponseWriter, r *http.Request) (username string, ok bool) {
-	username, err := a.sessionUser(r)
+	scheme, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	var err error
+	if strings.EqualFold(scheme, "Bearer") {
+		username, err = a.apiKeyUser(r.Context(), key)
+	} else {
+		username, err = a.sessionUser(r)
+	}
 	switch {
 	case err == nil:
 		return username, true
-	case errors.Is(err, errNotLoggedIn):
+	case errors.Is(err, errNotLoggedIn), errors.Is(err, errInvalidAPIKey):
 		writeError(w, http.StatusUnauthorized, err.Error())
 	case r.Context().Err() == nil:
 		writeInternalError(w, "check session", err, "could not check the login")
 	}
 	return "", false
+}
+
+func (a *auth) apiKeyUser(ctx context.Context, key string) (username string, err error) {
+	key = strings.TrimSpace(key)
+	if key == "" || !isText(key) {
+		return "", errInvalidAPIKey
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	err = a.db.QueryRow(ctx, `SELECT username FROM users WHERE api_key = $1`, key).Scan(&username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errInvalidAPIKey
+	}
+	return username, err
 }
 
 func (a *auth) sessionUser(r *http.Request) (string, error) {
