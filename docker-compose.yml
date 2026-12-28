@@ -1,12 +1,36 @@
 services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://recondeck@db:5432/recondeck
+      PGPASSWORD: ${POSTGRES_PASSWORD} # not in the URL, where some characters need escaping
+    ports:
+      - "${ADDR:-127.0.0.1:8080}:8080"
+    volumes:
+      - app-data:/app/data
+    healthcheck:
+      # Also queries the database.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/auth/setup"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    stop_grace_period: 20s # the server finishes open requests for up to 10 seconds
+
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: recondeck
-      POSTGRES_PASSWORD: recondeck # local development only; port is bound to loopback
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
       POSTGRES_DB: recondeck
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432" # for development and database tools
     volumes:
       - db-data:/var/lib/postgresql/data
       # Runs once, when the data volume is first created.
@@ -18,4 +42,5 @@ services:
       retries: 15
 
 volumes:
+  app-data: # session key and saved responses
   db-data:

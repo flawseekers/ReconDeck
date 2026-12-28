@@ -207,7 +207,7 @@ curl -G -H "Authorization: Bearer $API_KEY" "$RECONDECK/api/urls" \
       "content_type": "text/html",
       "response_size_bytes": 6947,
       "created_at": "2026-12-28T13:26:00.123456Z",
-      "raw_response_path": "/opt/recondeck/data/responses/urls/app.example.com/ABC.http"
+      "raw_response_path": "/app/data/responses/urls/app.example.com/ABC.http"
     }
   ],
   "has_more": false

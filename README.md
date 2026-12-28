@@ -22,19 +22,28 @@ A **Scanned Services** page is in the menu, but still empty.
 
 ## Quick start
 
-Requires Docker, Go, and Node 22+. Go 1.21 or later downloads the version in
-`backend/go.mod` by itself.
+Requires Docker with Compose 2.20 or later.
 
 ```sh
-docker compose up -d --wait                       # PostgreSQL; applies db/schema.sql on first start
-(cd frontend && npm ci && npm run build)          # builds the UI into frontend/dist
-(cd backend && ADDR=127.0.0.1:8080 go run .)      # UI and API on http://localhost:8080
+cp .env.example .env
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+docker compose up -d --wait
 ```
 
-Open http://localhost:8080, create the first account, and add a target. Without `ADDR`, the
-server listens on all network interfaces.
+Open http://localhost:8080, create the first account, and add a target.
 
-To run it on a server, see the [deployment guide](docs/DEPLOY.md).
+| Command | Purpose |
+| --- | --- |
+| `docker compose up -d` | Start |
+| `docker compose stop` | Stop; the data stays |
+| `docker compose ps` | Show whether the containers are healthy |
+| `docker compose logs -f app` | Follow the server log |
+| `docker compose up -d --build` | Rebuild and restart after the code changed |
+
+The data is in two Docker volumes, which `docker compose down` keeps and
+`docker compose down -v` **deletes**.
+
+For HTTPS, accounts, updates and backups, see the [deployment guide](docs/DEPLOY.md).
 
 ## Documentation
 
@@ -105,10 +114,25 @@ leading `'`. Raw responses are not exported.
 | `backend/` | Go server: API, prober, and the built UI |
 | `frontend/` | React UI, built with Vite |
 | `db/schema.sql` | PostgreSQL schema |
-| `data/` | Session key and saved responses, created by the server |
+| `data/` | Session key and saved responses, created by a server that runs without a container |
+| `Dockerfile`, `docker-compose.yml` | The app and database containers |
 
-While the server runs, `npm run dev` in `frontend/` serves the UI with live reload on
-http://localhost:5173.
+To work on the code, run only the database in Docker. This requires Go 1.21 or later, which
+downloads the version in `backend/go.mod` by itself, and Node 22 or later. Set
+`POSTGRES_PASSWORD=recondeck` in `.env` before the database is first created: it is the
+password that `go run .` uses unless `DATABASE_URL` is set.
+
+```sh
+docker compose up -d --wait db
+(cd frontend && npm ci && npm run build)          # builds the UI into frontend/dist
+(cd backend && ADDR=127.0.0.1:8080 go run .)      # UI and API on http://localhost:8080
+```
+
+Without `ADDR`, the server listens on all network interfaces. While it runs, `npm run dev`
+in `frontend/` serves the UI with live reload on http://localhost:5173. The app container
+uses port 8080 too, so stop it first with `docker compose stop app`.
+
+### Tests
 
 ```sh
 cd backend && go test ./...
