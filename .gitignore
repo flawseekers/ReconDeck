@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+/backend/recondeck
+*.test
+*.out
+
+# Data of a running server: session key, saved responses, backups
+/data/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Editors, operating systems and logs
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.log
