@@ -349,3 +349,58 @@ func TestTargetsAPI(t *testing.T) {
 		t.Errorf("second DELETE = %d; want 404", w.Code)
 	}
 }
+
+// The hostnames of new URLs become targets, but those of other URLs do not.
+func TestSubmitURLsAddsTargets(t *testing.T) {
+	db := testDB(t)
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Host, "same.") {
+			return // like its random path, so it is filtered
+		}
+		fmt.Fprint(w, r.URL.Path)
+	}))
+	t.Cleanup(site.Close)
+	p := testProber(t, db, site.Listener.Addr().String())
+	s := &server{db: db, prober: p}
+	submit := func(urls ...string) {
+		t.Helper()
+		body, _ := json.Marshal(urls)
+		w := httptest.NewRecorder()
+		s.submitURLs(w, httptest.NewRequest("POST", "/api/urls", strings.NewReader(string(body))))
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "failed") {
+			t.Fatalf("submit = %d %s", w.Code, w.Body)
+		}
+		p.probes.Wait()
+	}
+	check := func(want string) {
+		t.Helper()
+		var got string
+		if err := db.QueryRow(t.Context(), `SELECT COALESCE(string_agg(hostname || '/' || root_domain, ' ' ORDER BY hostname), '')
+			FROM targets`).Scan(&got); err != nil || got != want {
+			t.Errorf("targets = %q, %v; want %q", got, err, want)
+		}
+	}
+
+	mustExec(t, db, "INSERT INTO targets (hostname, root_domain) VALUES ('old.example.com', 'example.com')")
+	submit("http://A.example.com/1", "http://a.example.com:8080/2", "http://b.example.co.uk/1",
+		"http://old.example.com/1", "http://same.example.com/1", "http://192.0.2.1/1")
+	check("a.example.com/example.com b.example.co.uk/example.co.uk old.example.com/example.com")
+	select {
+	case <-p.wake:
+	default:
+		t.Error("the new targets are not probed")
+	}
+
+	// A removed target stays removed until there is a new URL.
+	mustExec(t, db, "DELETE FROM targets")
+	submit("http://a.example.com/1")
+	check("")
+	submit("http://a.example.com/3")
+	check("a.example.com/example.com")
+
+	r := httptest.NewRequest("POST", "/api/targets", strings.NewReader(`{"hostname":"a.example.com"}`))
+	w := httptest.NewRecorder()
+	if s.createTarget(w, r); w.Code != http.StatusConflict {
+		t.Errorf("adding an existing target = %d %s; want 409", w.Code, w.Body)
+	}
+}

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type target struct {
@@ -189,8 +188,6 @@ func (s *server) listTargets(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
-const uniqueViolation = "23505" // PostgreSQL error code
-
 func (s *server) createTarget(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Hostname string `json:"hostname"`
@@ -208,14 +205,8 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	t := target{Hostname: hostname, RootDomain: rootDomain}
-	err = s.db.QueryRow(ctx,
-		`INSERT INTO targets (hostname, root_domain) VALUES ($1, $2) RETURNING created_at`,
-		hostname, rootDomain,
-	).Scan(&t.CreatedAt)
-
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+	t, err := s.addTarget(ctx, hostname, rootDomain)
+	if errors.Is(err, errTargetExists) {
 		writeError(w, http.StatusConflict, hostname+" is already a target")
 		return
 	}
@@ -223,9 +214,26 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, "insert target", err, "could not save target")
 		return
 	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+var errTargetExists = errors.New("already a target")
+
+// addTarget saves a target, whose names come from parseHostname, and has it probed. It
+// returns errTargetExists if there is one already.
+func (s *server) addTarget(ctx context.Context, hostname, rootDomain string) (target, error) {
+	t := target{Hostname: hostname, RootDomain: rootDomain}
+	err := s.db.QueryRow(ctx, `INSERT INTO targets (hostname, root_domain) VALUES ($1, $2)
+		ON CONFLICT (hostname) DO NOTHING RETURNING created_at`, hostname, rootDomain).Scan(&t.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, errTargetExists
+	}
+	if err != nil {
+		return t, err
+	}
 	s.prober.clearRetries(hostname) // it may have been a target before
 	s.prober.trigger()
-	writeJSON(w, http.StatusCreated, t)
+	return t, nil
 }
 
 // removeTarget deletes a target along with its DNS records, HTTP probes,

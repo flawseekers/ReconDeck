@@ -176,6 +176,10 @@ Each submitted URL is requested along with a random path next to it (`/page` and
 Content-Type and body, the URL is not saved. Raw responses are saved in
 `data/responses/urls/`.
 
+When a URL is stored, its hostname is added to the targets in the background if it is not
+one yet, and probed like any other. IP addresses are skipped. A removed target comes back
+only when another new URL of its hostname is stored.
+
 | URL status | Meaning |
 | --- | --- |
 | `stored` | Saved |

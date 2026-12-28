@@ -56,11 +56,12 @@ func (s *server) submitURLs(w http.ResponseWriter, r *http.Request) {
 	results := make([]urlResult, len(urls))
 	slots := make(chan struct{}, maxURLChecks)
 	var checks sync.WaitGroup
+	var synced sync.Map // hostnames already passed to syncTarget
 	for i, submitted := range urls {
 		slots <- struct{}{}
 		checks.Go(func() {
 			defer func() { <-slots }()
-			results[i] = s.processURL(r.Context(), submitted)
+			results[i] = s.processURL(r.Context(), submitted, &synced)
 		})
 	}
 	checks.Wait()
@@ -70,7 +71,7 @@ func (s *server) submitURLs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, results)
 }
 
-func (s *server) processURL(ctx context.Context, submitted string) urlResult {
+func (s *server) processURL(ctx context.Context, submitted string, synced *sync.Map) urlResult {
 	result := urlResult{URL: submitted, Status: "failed"}
 	u, err := parseURL(submitted)
 	if err != nil {
@@ -97,10 +98,31 @@ func (s *server) processURL(ctx context.Context, submitted string) urlResult {
 		result.Error = "could not save URL"
 	case stored:
 		result.Status = "stored"
+		if _, done := synced.LoadOrStore(u.Hostname(), true); !done {
+			s.syncTarget(ctx, u.Hostname())
+		}
 	default:
 		result.Status = "duplicate"
 	}
 	return result
+}
+
+// syncTarget adds the hostname of a new URL to the targets in the background, unless it
+// is one already. IP addresses cannot be targets.
+func (s *server) syncTarget(ctx context.Context, hostname string) {
+	hostname, rootDomain, err := parseHostname(hostname)
+	if err != nil {
+		return
+	}
+	// Among the probes, because the server waits for those before it closes the database.
+	s.prober.probes.Go(func() {
+		// The URL is saved, so its target is added even if the client leaves.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), queryTimeout)
+		defer cancel()
+		if _, err := s.addTarget(ctx, hostname, rootDomain); err != nil && !errors.Is(err, errTargetExists) {
+			log.Printf("add target %s of a new URL: %v", hostname, err)
+		}
+	})
 }
 
 // parseURL validates and normalizes a URL, so that spellings of the same URL are
