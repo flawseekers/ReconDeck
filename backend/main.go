@@ -184,6 +184,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.auth.login)
 	mux.HandleFunc("POST /api/auth/logout", s.auth.logout)
 	mux.HandleFunc("GET /api/auth/me", s.auth.me)
+	mux.HandleFunc("GET /api/auth/api-key", s.auth.apiKey)
+	mux.HandleFunc("POST /api/auth/api-key", s.auth.regenerateAPIKey)
+	mux.HandleFunc("POST /api/auth/password", s.auth.changePassword)
 	mux.Handle("/api/", s.auth.requireLogin(jsonErrors(api)))
 	mux.Handle("/", servePages(frontendDir))
 

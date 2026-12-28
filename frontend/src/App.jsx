@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Crosshair, Link, LogOut, Radar, Server } from 'lucide-react'
+import { Crosshair, Link, LogOut, Radar, Server, Settings } from 'lucide-react'
 import { LOGGED_OUT, request } from './api.js'
 import LoginPage from './LoginPage.jsx'
+import ProfilePage from './ProfilePage.jsx'
 import SetupPage from './SetupPage.jsx'
 import TargetsPage from './TargetsPage.jsx'
 import UrlsPage from './UrlsPage.jsx'
@@ -14,6 +15,7 @@ const PAGES = [
   { path: '/urls', label: 'Gathered URLs', Icon: Link },
   { path: '/services', label: 'Scanned Services', Icon: Server },
 ]
+const PROFILE = { path: '/profile', label: 'Profile Settings', Icon: Settings } // at the end of the sidebar
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined until checked, null when logged out
@@ -73,7 +75,7 @@ function Dashboard({ user, onLogout }) {
     return () => clearTimeout(timer)
   }, [notice])
 
-  const page = [HOME, ...PAGES].find((candidate) => candidate.path === path)
+  const page = [HOME, ...PAGES, PROFILE].find((candidate) => candidate.path === path)
   const title = page?.label ?? 'Page not found'
   useEffect(() => {
     document.title = page === HOME ? HOME.label : `${title} · ${HOME.label}`
@@ -94,7 +96,8 @@ function Dashboard({ user, onLogout }) {
       <nav className="sidebar" aria-label="Main">
         <NavLink page={HOME} className="nav-item brand" currentPath={path} navigate={navigate} />
         {PAGES.map((item) => <NavLink key={item.path} page={item} currentPath={path} navigate={navigate} />)}
-        <button className="nav-item log-out" title={`Logged in as ${user}`} onClick={logOut}>
+        <NavLink page={PROFILE} className="nav-item profile" currentPath={path} navigate={navigate} />
+        <button className="nav-item" title={`Logged in as ${user}`} onClick={logOut}>
           <LogOut aria-hidden="true" />
           <span>Log out</span>
         </button>
@@ -103,6 +106,7 @@ function Dashboard({ user, onLogout }) {
       <main>
         {path === '/targets' && <TargetsPage onNotice={setNotice} />}
         {path === '/urls' && <UrlsPage onNotice={setNotice} />}
+        {path === PROFILE.path && <ProfilePage onNotice={setNotice} />}
         {!page && (
           <div className="page">
             <header className="page-header"><h1>{title}</h1></header>

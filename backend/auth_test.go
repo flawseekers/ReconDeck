@@ -80,7 +80,8 @@ func TestClientNetwork(t *testing.T) {
 func TestRoutesRequireLogin(t *testing.T) {
 	handler := (&server{auth: &auth{key: []byte("test key")}}).routes()
 	for _, route := range []string{
-		"GET /api/auth/me", "GET /api/targets", "POST /api/targets",
+		"GET /api/auth/me", "GET /api/auth/api-key", "POST /api/auth/api-key", "POST /api/auth/password",
+		"GET /api/targets", "POST /api/targets",
 		"GET /api/targets/example.com/response", "GET /api/unknown", "DELETE /api/targets", "DELETE /api/urls/x",
 	} {
 		method, path, _ := strings.Cut(route, " ")

@@ -91,6 +91,7 @@ or when the server restarts. Failures are written to the server log.
 | `/targets` | Targets |
 | `/urls` | Gathered URLs |
 | `/services` | Scanned Services (empty so far) |
+| `/profile` | Profile Settings: API key and password |
 
 The frontend picks the page (`App.jsx`); the server answers every path that is neither
 a file nor under `/api/` with `index.html`.
@@ -104,6 +105,9 @@ a file nor under `/api/` with `index.html`.
 | `POST /api/auth/login` | Log in |
 | `POST /api/auth/logout` | Log out |
 | `GET /api/auth/me` | The logged-in `username` |
+| `GET /api/auth/api-key` | The user's `api_key`, empty if there is none |
+| `POST /api/auth/api-key` | Replace the API key and return the new one |
+| `POST /api/auth/password` | Change the password |
 | `GET /api/targets` | List and search targets |
 | `POST /api/targets` | Add a target |
 | `DELETE /api/targets/{hostname}` | Remove a target |
@@ -134,6 +138,10 @@ cookie and returns the `username`.
 
 `POST /api/auth/setup` takes and does the same for the first account, and returns 201. Once
 there is a user, it returns 409.
+
+`POST /api/auth/password` takes `{"current_password": "...", "new_password": "..."}` and
+returns 204 with a new session cookie; the user's other sessions end. It returns 422 if the
+current password is wrong or the new one is invalid. Attempts are limited like logins.
 
 ### Targets
 
